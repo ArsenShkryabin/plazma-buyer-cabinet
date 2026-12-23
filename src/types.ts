@@ -34,6 +34,7 @@ export interface PayerInfo {
 
 export interface SupplierInfo {
   name: string;
+  department: string;
   note: string;
   managerName: string;
   managerRole: string;
@@ -61,14 +62,23 @@ export interface ActionBannerInfo {
   nextStepText: string;
 }
 
+export interface AuditLogEntry {
+  id: string;
+  time: string;
+  source: 'ERP / 1С' | 'Снабжение' | 'Биллинг' | 'Логистика';
+  text: string;
+}
+
 export interface OrderScenario {
   id: OrderStageId;
   demoLabel: string;
+  demoShort: string;
   demoHint: string;
   isDefaultTrainingData?: boolean;
   number: string;
   createdAt: string;
   updatedAt: string;
+  stageTimestamps: Partial<Record<OrderStageId, string>>;
   stage: OrderStageId;
   paymentStatus: PaymentStatusId;
   currency: 'RUB';
@@ -76,11 +86,13 @@ export interface OrderScenario {
   supplier: SupplierInfo;
   invoice: InvoiceInfo;
   actionBanner: ActionBannerInfo;
+  auditLog: AuditLogEntry[];
   items: OrderItem[];
   shipmentTracking?: {
     waybillNumber: string;
     carrier: string;
     shippedAt: string;
+    warehouse: string;
   };
 }
 

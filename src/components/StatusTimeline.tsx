@@ -1,134 +1,91 @@
-import {
-  Check,
-  AlertCircle,
-  Info,
-  ArrowRight,
-  Truck,
-  PackageCheck,
-} from 'lucide-react';
+import { useState } from 'react';
+import { Check, ChevronDown, ChevronUp, History, Truck } from 'lucide-react';
 import { ORDER_STAGES } from '../data/scenarios';
 import type { OrderScenario, PaymentReport } from '../types';
-import type { OrderMetrics } from '../utils/format';
 
 interface StatusTimelineProps {
   scenario: OrderScenario;
-  metrics: OrderMetrics;
   paymentReport: PaymentReport | null;
 }
 
-export function StatusTimeline({ scenario, metrics, paymentReport }: StatusTimelineProps) {
-  const currentIndex = ORDER_STAGES.findIndex((s) => s.id === scenario.stage);
-  const currentStageDef = ORDER_STAGES[currentIndex];
-  const nextStageDef = ORDER_STAGES[currentIndex + 1] ?? null;
+export function StatusTimeline({
+  scenario,
+  paymentReport,
+}: StatusTimelineProps) {
+  const [showAuditLog, setShowAuditLog] = useState(false);
 
-  // Если покупатель уже сообщил об оплате на этапе matching / offer_ready, адаптируем подсказку действия
+  const currentIndex = ORDER_STAGES.findIndex((s) => s.id === scenario.stage);
+
   const isPaymentReportedByBuyer =
     paymentReport !== null &&
     (scenario.stage === 'matching' || scenario.stage === 'offer_ready');
 
   return (
     <section
-      aria-label="Статус обработки заявки"
-      className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-5 sm:p-6 space-y-6"
+      aria-label="Маршрут обработки заявки"
+      className="bg-white rounded-lg border border-zinc-200 print-flat overflow-hidden"
     >
-      {/* Верхняя строка: текущий этап обработки + прогресс подбора */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-600">
-            <span>Этап обработки заявки ({currentIndex + 1} из {ORDER_STAGES.length})</span>
-          </div>
-          <h2 className="mt-1 text-xl sm:text-2xl font-bold text-slate-900">
-            {currentStageDef.title}
-          </h2>
-          <p className="text-sm text-slate-600 mt-0.5">{currentStageDef.subtitle}</p>
-        </div>
-
-        {/* Прогресс подбора позиций */}
-        <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 min-w-[240px] sm:min-w-[280px]">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1.5">
-            <span>Подобрано товарных позиций</span>
-            <span className="font-mono font-semibold text-slate-900">
-              {metrics.matchedCount} из {metrics.totalCount} ({metrics.progressPercent}%)
-            </span>
-          </div>
-          <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                metrics.pendingCount === 0 ? 'bg-emerald-500' : 'bg-blue-600'
-              }`}
-              style={{ width: `${metrics.progressPercent}%` }}
-            />
-          </div>
-          <div className="mt-1.5 flex items-center justify-between gap-3 text-[11px] text-slate-500">
-            <span>
-              {metrics.pendingCount > 0
-                ? `Ожидает подбора: ${metrics.pendingCount} поз.`
-                : 'Все позиции оценены'}
-            </span>
-            {nextStageDef && <span className="shrink-0">Далее: {nextStageDef.shortTitle}</span>}
-          </div>
-        </div>
-      </div>
-
-      {/* Визуальная лента этапов (Stepper) */}
-      <div className="pt-1">
-        <ol className="grid grid-cols-1 sm:grid-cols-5 gap-3 sm:gap-2">
+      {/* Горизонтальный инженерный конвейер этапов */}
+      <div className="border-b border-zinc-200">
+        <ol className="grid grid-cols-1 md:grid-cols-5 divide-y md:divide-y-0 md:divide-x divide-zinc-200">
           {ORDER_STAGES.map((step, idx) => {
             const isCompleted = idx < currentIndex;
             const isCurrent = idx === currentIndex;
+            const timestamp = scenario.stageTimestamps[step.id];
 
             return (
               <li
                 key={step.id}
-                className={`relative flex sm:flex-col items-start sm:items-start gap-3 sm:gap-2 p-3 rounded-xl border transition ${
+                className={`relative p-3.5 transition ${
                   isCurrent
-                    ? 'bg-blue-50/70 border-blue-300 ring-1 ring-blue-200'
+                    ? 'bg-zinc-900 text-white'
                     : isCompleted
-                    ? 'bg-emerald-50/40 border-emerald-200/80'
-                    : 'bg-slate-50/60 border-slate-200/70 opacity-75'
+                    ? 'bg-white text-zinc-900'
+                    : 'bg-[#FAFAFA] text-zinc-400'
                 }`}
               >
-                <div className="flex items-center gap-2 w-full">
+                <div className="flex items-center justify-between gap-2 mb-1">
                   <span
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                      isCompleted
-                        ? 'bg-emerald-600 text-white'
-                        : isCurrent
-                        ? 'bg-blue-600 text-white ring-4 ring-blue-100'
-                        : 'bg-slate-200 text-slate-600'
+                    className={`font-mono text-[11px] font-semibold tracking-wider ${
+                      isCurrent
+                        ? 'text-amber-300'
+                        : isCompleted
+                        ? 'text-emerald-700'
+                        : 'text-zinc-400'
                     }`}
                   >
-                    {isCompleted ? <Check className="w-4 h-4" /> : idx + 1}
+                    {isCompleted ? '✓ ПРОЙДЕН' : isCurrent ? `● ЭТАП ${step.code}` : `ЭТАП ${step.code}`}
                   </span>
 
-                  <span
-                    className={`text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full ${
-                      isCompleted
-                        ? 'text-emerald-700 bg-emerald-100/80'
-                        : isCurrent
-                        ? 'text-blue-700 bg-blue-100'
-                        : 'text-slate-500 bg-slate-200/70'
-                    }`}
-                  >
-                    {isCompleted ? 'Пройдено' : isCurrent ? 'Сейчас' : 'Далее'}
-                  </span>
+                  {isCompleted && (
+                    <span className="w-4 h-4 rounded-full bg-emerald-600/10 text-emerald-700 flex items-center justify-center">
+                      <Check className="w-3 h-3" />
+                    </span>
+                  )}
                 </div>
 
-                <div>
-                  <div
-                    className={`text-sm font-semibold leading-snug ${
-                      isCurrent
-                        ? 'text-blue-950'
-                        : isCompleted
-                        ? 'text-slate-900'
-                        : 'text-slate-600'
-                    }`}
-                  >
-                    {step.shortTitle}
-                  </div>
-                  <div className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    {step.subtitle}
-                  </div>
+                <div
+                  className={`text-sm font-semibold leading-tight ${
+                    isCurrent
+                      ? 'text-white'
+                      : isCompleted
+                      ? 'text-zinc-900'
+                      : 'text-zinc-500'
+                  }`}
+                >
+                  {step.shortTitle}
+                </div>
+
+                <div
+                  className={`text-[11px] mt-1 leading-snug ${
+                    isCurrent ? 'text-zinc-300' : 'text-zinc-500'
+                  }`}
+                >
+                  {timestamp ? (
+                    <span className="font-mono">{timestamp}</span>
+                  ) : (
+                    step.subtitle
+                  )}
                 </div>
               </li>
             );
@@ -136,82 +93,127 @@ export function StatusTimeline({ scenario, metrics, paymentReport }: StatusTimel
         </ol>
       </div>
 
-      {/* Баннер действия покупателя: что происходит + требуется ли действие + что дальше */}
-      {isPaymentReportedByBuyer ? (
-        <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 flex flex-col sm:flex-row gap-3.5">
-          <Info className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
-          <div className="space-y-1 text-sm">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
-              Вы сообщили об оплате · Проверяем поступление средств
-            </div>
-            <p className="font-semibold text-slate-900">
-              Платёжное поручение № {paymentReport.paymentOrderNumber} передано в бухгалтерию
-            </p>
-            <p className="text-slate-700">
-              Менеджер поставил подобранные товары в предварительный резерв. Как только банк подтвердит зачисление, заявка перейдёт на этап «Комплектация».
-            </p>
-          </div>
-        </div>
-      ) : (
-        <div
-          className={`rounded-xl border p-4 flex flex-col sm:flex-row gap-3.5 ${
-            scenario.actionBanner.requiresBuyerAction
-              ? 'border-amber-300/90 bg-amber-50/70'
-              : 'border-slate-200 bg-slate-50/90'
-          }`}
-        >
-          {scenario.actionBanner.requiresBuyerAction ? (
-            <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-          ) : (
-            <PackageCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-          )}
-
-          <div className="space-y-1.5 text-sm flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                  scenario.actionBanner.requiresBuyerAction
-                    ? 'bg-amber-200/70 text-amber-950'
-                    : 'bg-emerald-100 text-emerald-800'
-                }`}
-              >
-                {scenario.actionBanner.badgeText}
+      {/* Операционная сводка: что сейчас происходит, нужно ли действие покупателя и что дальше */}
+      <div className="p-4 sm:p-5 space-y-4">
+        {isPaymentReportedByBuyer ? (
+          <div className="border-l-4 border-l-sky-600 border border-zinc-200 rounded-r-md bg-sky-50/40 p-4 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-sky-800">
+                Платёж зарегистрирован клиентом · Сверка с банком
+              </span>
+              <span className="font-mono text-xs text-zinc-500">
+                {paymentReport.reportedAt}
               </span>
             </div>
-
-            <p className="font-semibold text-slate-900 text-base">
-              {scenario.actionBanner.title}
+            <h2 className="text-base font-bold text-zinc-950">
+              Платёжное поручение № {paymentReport.paymentOrderNumber} передано в финансовый отдел
+            </h2>
+            <p className="text-sm text-zinc-700 leading-relaxed">
+              Подобранные позиции поставлены во временный складской резерв. После поступления банковской выписки статус оплаты сменится на «Оплачено», а заказ автоматически перейдёт на этап складской комплектации.
             </p>
-            <p className="text-slate-700 leading-relaxed">
+          </div>
+        ) : (
+          <div
+            className={`border-l-4 border border-zinc-200 rounded-r-md p-4 space-y-2 ${
+              scenario.actionBanner.requiresBuyerAction
+                ? 'border-l-amber-500 bg-amber-50/25'
+                : 'border-l-zinc-800 bg-[#FAFAFA]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-wider ${
+                  scenario.actionBanner.requiresBuyerAction
+                    ? 'text-amber-900'
+                    : 'text-zinc-600'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    scenario.actionBanner.requiresBuyerAction
+                      ? 'bg-amber-500'
+                      : 'bg-emerald-600'
+                  }`}
+                />
+                {scenario.actionBanner.badgeText}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setShowAuditLog((v) => !v)}
+                className="no-print inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-950 transition cursor-pointer"
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>Журнал учётной системы ({scenario.auditLog.length})</span>
+                {showAuditLog ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+
+            <h2 className="text-base sm:text-lg font-bold text-zinc-950 leading-snug">
+              {scenario.actionBanner.title}
+            </h2>
+
+            <p className="text-sm text-zinc-700 leading-relaxed">
               {scenario.actionBanner.description}
             </p>
 
-            <div className="pt-1 flex items-start sm:items-center gap-1.5 text-xs font-medium text-slate-600">
-              <ArrowRight className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5 sm:mt-0" />
-              <span>
-                <strong>Что дальше:</strong> {scenario.actionBanner.nextStepText}
-              </span>
+            <div className="pt-2 border-t border-zinc-200/70 text-xs text-zinc-600">
+              <span className="font-semibold text-zinc-900">Следующий шаг: </span>
+              {scenario.actionBanner.nextStepText}
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Информация об отгрузке (для финального этапа shipped) */}
-      {scenario.shipmentTracking && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <Truck className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
-            <div className="text-sm">
-              <div className="font-semibold text-emerald-950">
-                Накладная: <span className="font-mono">{scenario.shipmentTracking.waybillNumber}</span>
-              </div>
-              <div className="text-emerald-800 text-xs mt-0.5">
-                {scenario.shipmentTracking.carrier} • Отправлено: {scenario.shipmentTracking.shippedAt}
+        {/* Данные транспортной накладной (если заказ уже отгружен) */}
+        {scenario.shipmentTracking && (
+          <div className="border border-zinc-200 rounded-md bg-[#FAFAFA] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-start gap-2.5">
+              <Truck className="w-4 h-4 text-zinc-700 shrink-0 mt-0.5" />
+              <div>
+                <div className="font-semibold text-zinc-900">
+                  Транспортная накладная:{' '}
+                  <span className="font-mono">{scenario.shipmentTracking.waybillNumber}</span>
+                </div>
+                <div className="text-zinc-600 mt-0.5">
+                  {scenario.shipmentTracking.carrier} · Терминал: {scenario.shipmentTracking.warehouse}
+                </div>
               </div>
             </div>
+            <span className="font-mono text-zinc-600 shrink-0">
+              Отгрузка: {scenario.shipmentTracking.shippedAt}
+            </span>
           </div>
-        </div>
-      )}
+        )}
+
+        {/* Раскрываемый лог событий из ERP / 1С */}
+        {showAuditLog && (
+          <div className="no-print border border-zinc-200 rounded-md bg-[#FAFAFA] p-3.5 space-y-2">
+            <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-zinc-500">
+              История обработки заявки в учётной системе
+            </div>
+            <ul className="divide-y divide-zinc-200/80 text-xs">
+              {scenario.auditLog.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="py-2 first:pt-1 last:pb-0 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3"
+                >
+                  <span className="font-mono text-[11px] text-zinc-500 shrink-0 w-32">
+                    {entry.time}
+                  </span>
+                  <span className="font-mono text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-zinc-200/70 text-zinc-700 shrink-0 w-fit">
+                    {entry.source}
+                  </span>
+                  <span className="text-zinc-800">{entry.text}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

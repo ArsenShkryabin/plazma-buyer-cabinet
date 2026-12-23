@@ -1,0 +1,110 @@
+openapi: 3.0.3
+info:
+  title: Buyer Cabinet B2B Portal API
+  version: 1.0.0
+  description: >
+    REST API клиентского кабинета покупателя для отслеживания комплектации заявки,
+    регистрации платёжных поручений, переписки с инженером снабжения и получения PDF-счёта.
+servers:
+  - url: http://localhost:3000
+    description: Local / Docker Fullstack Server
+paths:
+  /api/health:
+    get:
+      summary: Проверка доступности сервиса
+      responses:
+        '200':
+          description: Сервис работает штатно
+  /api/orders/{orderNumber}:
+    get:
+      summary: Получить карточку заявки, позиции, реквизиты и текущее состояние
+      parameters:
+        - name: orderNumber
+          in: path
+          required: true
+          schema:
+            type: string
+            example: "853933"
+      responses:
+        '200':
+          description: Данные заявки с массивом позиций и runtime-состоянием
+  /api/orders/{orderNumber}/runtime:
+    get:
+      summary: Получить пользовательские события по заявке (сообщения и отметку об оплате)
+      parameters:
+        - name: orderNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Объект с массивом messages и paymentReport
+  /api/orders/{orderNumber}/payment-report:
+    post:
+      summary: Зарегистрировать номер платёжного поручения покупателя
+      parameters:
+        - name: orderNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paymentOrderNumber]
+              properties:
+                paymentOrderNumber:
+                  type: string
+                  example: "418"
+                reportedAt:
+                  type: string
+                  example: "сегодня, 14:30"
+                comment:
+                  type: string
+      responses:
+        '200':
+          description: Платёжное поручение сохранено, статус оплаты переведён на сверку
+    delete:
+      summary: Сбросить отметку об оплате (для стендового режима)
+      parameters:
+        - name: orderNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Сброшено
+  /api/orders/{orderNumber}/messages:
+    put:
+      summary: Сохранить переписку покупателя с инженером комплектации
+      parameters:
+        - name: orderNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: История сообщений обновлена
+  /api/orders/{orderNumber}/invoice.pdf:
+    get:
+      summary: Скачать PDF-счёт по заявке
+      parameters:
+        - name: orderNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: PDF-документ счёта
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary

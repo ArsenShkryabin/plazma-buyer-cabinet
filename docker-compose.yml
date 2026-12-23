@@ -5,5 +5,10 @@ services:
       dockerfile: Dockerfile
     container_name: plazma-buyer-cabinet
     ports:
-      - "8080:80"
+      - "8080:3000"
+    volumes:
+      - cabinet_runtime_data:/app/server/storage
     restart: unless-stopped
+
+volumes:
+  cabinet_runtime_data:

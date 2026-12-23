@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import {
   DEFAULT_STAGE,
   SCENARIOS,
@@ -15,8 +15,14 @@ import type {
 import {
   calculateOrderMetrics,
   downloadFileByUrl,
+  formatRubles,
   resolvePublicAssetUrl,
 } from './utils/format';
+import {
+  syncMessageToApi,
+  syncPaymentReportToApi,
+  tryFetchOrderRuntimeState,
+} from './services/orderApi';
 import { DemoStateBar } from './components/DemoStateBar';
 import { OrderHeader } from './components/OrderHeader';
 import { StatusTimeline } from './components/StatusTimeline';
@@ -26,19 +32,20 @@ import { RequisitesSection } from './components/RequisitesSection';
 import {
   ItemDetailModal,
   ManagerChatModal,
+  PdfPreviewModal,
   ReportPaymentModal,
 } from './components/Modals';
 
-const STORAGE_MESSAGES_KEY = 'plazma_buyer_cabinet_messages_v1';
-const STORAGE_PAYMENT_KEY = 'plazma_buyer_cabinet_payment_v1';
+const STORAGE_MESSAGES_KEY = 'plazma_buyer_cabinet_messages_v2';
+const STORAGE_PAYMENT_KEY = 'plazma_buyer_cabinet_payment_v2';
 
 const INITIAL_MESSAGES: BuyerMessage[] = [
   {
     id: 'welcome-1',
-    createdAt: '14 апреля 2026, 14:15',
+    createdAt: '14.04.2026, 14:15',
     author: 'system',
     itemRef: 10,
-    text: 'Добрый день! Подобрали 9 из 10 позиций по вашей заявке №853933 и сформировали предварительный счёт DEMO-853933. По позиции №10 (Тройник DN160/110 45°) ожидаем подтверждение срока поставки со склада производителя.',
+    text: 'По вашей заявке №853933 сопоставлены 9 из 10 позиций и выпущен предварительный счёт DEMO-853933 на 131 786,00 ₽. По строке #10 (Тройник DN160/110 45°, 4 шт.) ожидаем подтверждение срока и цены с завода. Если допустима замена производителя — напишите в этом окне.',
   },
 ];
 
@@ -51,12 +58,14 @@ function getInitialStageFromUrl(): OrderStageId {
 
 export function App() {
   const [stage, setStage] = useState<OrderStageId>(getInitialStageFromUrl);
+  const [apiMode, setApiMode] = useState<'api' | 'local'>('local');
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [selectedItem, setSelectedItem] = useState<OrderItem | null>(null);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isChatModalOpen, setIsChatModalOpen] = useState(false);
+  const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false);
 
   const [messages, setMessages] = useState<BuyerMessage[]>(() => {
     try {
@@ -76,7 +85,24 @@ export function App() {
     }
   });
 
-  // Синхронизация URL ?state=...
+  // Подключение к локальному/Docker REST API, если он запущен
+  useEffect(() => {
+    let mounted = true;
+    tryFetchOrderRuntimeState('853933').then((res) => {
+      if (!mounted || !res.apiAvailable) return;
+      setApiMode('api');
+      if (res.messages && res.messages.length > 0) {
+        setMessages(res.messages);
+      }
+      if (res.paymentReport !== undefined) {
+        setPaymentReport(res.paymentReport);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   useEffect(() => {
     const url = new URL(window.location.href);
     url.searchParams.set('state', stage);
@@ -87,7 +113,7 @@ export function App() {
     try {
       localStorage.setItem(STORAGE_MESSAGES_KEY, JSON.stringify(messages));
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, [messages]);
 
@@ -99,13 +125,11 @@ export function App() {
         localStorage.removeItem(STORAGE_PAYMENT_KEY);
       }
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, [paymentReport]);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-  };
+  const showToast = (msg: string) => setToastMessage(msg);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -119,17 +143,18 @@ export function App() {
     [scenario.items]
   );
 
-  // Вычисляем эффективный статус оплаты (если покупатель отправил п/п на неоплаченном этапе)
   const effectivePaymentStatus: PaymentStatusId =
     scenario.paymentStatus === 'unpaid' && paymentReport !== null
       ? 'checking'
       : scenario.paymentStatus;
 
+  const pdfUrl = resolvePublicAssetUrl(scenario.invoice.url);
+
   const handleCopy = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedField(label);
-      showToast(`Скопировано в буфер обмена: ${text}`);
+      showToast(`Скопировано: ${text}`);
       setTimeout(() => setCopiedField(null), 2000);
     } catch {
       showToast(`Значение: ${text}`);
@@ -138,9 +163,29 @@ export function App() {
 
   const handleDownloadInvoice = async () => {
     if (!scenario.invoice.available) return;
-    const url = resolvePublicAssetUrl(scenario.invoice.url);
-    await downloadFileByUrl(url, scenario.invoice.filename);
-    showToast(`Скачивание счёта ${scenario.invoice.filename} началось`);
+    await downloadFileByUrl(pdfUrl, scenario.invoice.filename);
+    showToast(`Загружен файл счёта ${scenario.invoice.filename}`);
+  };
+
+  const handleShareWithAccounting = async () => {
+    const shareSummary = [
+      `Заявка №${scenario.number} (${scenario.payer.name}, ИНН ${scenario.payer.inn})`,
+      scenario.invoice.available
+        ? `Счёт: ${scenario.invoice.number} на сумму ${formatRubles(metrics.matchedTotalKopecks, true)} (${metrics.matchedCount} из ${metrics.totalCount} поз., без НДС)`
+        : 'Статус: на расчёте у поставщика',
+      `Ссылка на карточку заявки и PDF-счёт: ${window.location.href}`,
+    ].join('\n');
+
+    try {
+      await navigator.clipboard.writeText(shareSummary);
+      showToast('Сводка по счёту и ссылка скопированы для отправки в бухгалтерию');
+    } catch {
+      showToast('Ссылка готова в адресной строке браузера');
+    }
+  };
+
+  const handlePrintSpec = () => {
+    window.print();
   };
 
   const handleReportPayment = (paymentOrderNumber: string, comment: string) => {
@@ -148,12 +193,16 @@ export function App() {
       hour: '2-digit',
       minute: '2-digit',
     });
-    setPaymentReport({
-      reportedAt: `сегодня в ${now}`,
+    const nextReport: PaymentReport = {
+      reportedAt: `сегодня, ${now}`,
       paymentOrderNumber,
       comment,
-    });
-    showToast(`Уведомление об оплате (п/п №${paymentOrderNumber}) отправлено менеджеру`);
+    };
+    setPaymentReport(nextReport);
+    if (apiMode === 'api') {
+      void syncPaymentReportToApi(scenario.number, nextReport);
+    }
+    showToast(`Платёжное поручение №${paymentOrderNumber} зарегистрировано`);
   };
 
   const appendBuyerMessage = (text: string, itemRef?: number) => {
@@ -173,17 +222,25 @@ export function App() {
       createdAt: `сегодня, ${now}`,
       author: 'system',
       itemRef,
-      text: 'Спасибо! Ваше сообщение зафиксировано в карточке заявки №853933. Специалист ответит в ближайшее время.',
+      text: `Принято в работу по заявке №${scenario.number}. Инженер комплектации (${scenario.supplier.managerName}) обновит статус после сверки с поставщиком.`,
     };
-    setMessages((prev) => [...prev, buyerMsg, autoReply]);
-    showToast('Сообщение отправлено менеджеру заявки');
+    const updated = [...messages, buyerMsg, autoReply];
+    setMessages(updated);
+    if (apiMode === 'api') {
+      void syncMessageToApi(scenario.number, updated);
+    }
+    showToast('Комментарий передан инженеру комплектации');
   };
 
   const handleResetDemo = () => {
     setStage(DEFAULT_STAGE);
     setPaymentReport(null);
     setMessages(INITIAL_MESSAGES);
-    showToast('Демо-данные возвращены к исходному состоянию ТЗ');
+    if (apiMode === 'api') {
+      void syncPaymentReportToApi(scenario.number, null);
+      void syncMessageToApi(scenario.number, INITIAL_MESSAGES);
+    }
+    showToast('Состояние заявки сброшено к исходным учебным данным');
   };
 
   const hasCustomInteractions =
@@ -192,59 +249,66 @@ export function App() {
     stage !== DEFAULT_STAGE;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      {/* Переключатель демо-состояний */}
+    <div className="min-h-screen flex flex-col bg-[#F6F6F4] text-zinc-900">
+      {/* Компактная стендовая панель переключения сценариев */}
       <DemoStateBar
         currentStage={stage}
         onSelectStage={setStage}
         onResetDemo={handleResetDemo}
         hasCustomInteractions={hasCustomInteractions}
+        apiMode={apiMode}
       />
 
-      {/* Шапка заявки */}
+      {/* Корпоративная шапка портала + Паспорт заявки (Above the fold) */}
       <OrderHeader
         scenario={scenario}
+        metrics={metrics}
         effectivePaymentStatus={effectivePaymentStatus}
         copiedField={copiedField}
         onCopy={handleCopy}
         onDownloadInvoice={handleDownloadInvoice}
+        onOpenPdfPreview={() => setIsPdfPreviewOpen(true)}
+        onShareWithAccounting={handleShareWithAccounting}
+        onPrintSpec={handlePrintSpec}
         onOpenChat={() => setIsChatModalOpen(true)}
         messagesCount={messages.length}
       />
 
-      {/* Основной контент кабинета */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-        {/* 1. Статус-блок и баннер действия покупателя (первый приоритет внимания) */}
+      {/* Рабочая область документа заявки */}
+      <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5 print-full-width">
+        {/* 1. Маршрут обработки, требуемое действие и лог ERP */}
         <StatusTimeline
           scenario={scenario}
-          metrics={metrics}
           paymentReport={paymentReport}
         />
 
-        {/* 2. Основная двухколоночная сетка: Позиции (слева) + Итог и Счёт (справа sticky) */}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          <div className="xl:col-span-8 space-y-6">
+        {/* 2. Ведомость позиций (слева) + Финансовая сводка и счёт (справа sticky) */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          <div className="xl:col-span-8">
             <PositionsSection
               orderNumber={scenario.number}
               items={scenario.items}
+              metrics={metrics}
               onSelectItem={setSelectedItem}
               onNotify={showToast}
             />
           </div>
 
-          <div className="xl:col-span-4 xl:sticky xl:top-6">
+          <div className="xl:col-span-4 xl:sticky xl:top-5">
             <SummaryAndInvoiceCard
               scenario={scenario}
               metrics={metrics}
               effectivePaymentStatus={effectivePaymentStatus}
               paymentReport={paymentReport}
               onDownloadInvoice={handleDownloadInvoice}
+              onOpenPdfPreview={() => setIsPdfPreviewOpen(true)}
+              onShareWithAccounting={handleShareWithAccounting}
               onOpenReportPayment={() => setIsPaymentModalOpen(true)}
             />
           </div>
         </div>
 
-        {/* 3. Реквизиты покупателя/плательщика и контакты поставщика */}
+        {/* 3. Реквизиты покупателя/плательщика и ответственного подразделения */}
         <RequisitesSection
           payer={scenario.payer}
           supplier={scenario.supplier}
@@ -254,14 +318,14 @@ export function App() {
         />
       </main>
 
-      {/* Футер */}
-      <footer className="border-t border-slate-200 bg-white mt-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-          <span>
-            Кабинет покупателя • Заявка №{scenario.number} ({scenario.payer.name})
+      {/* Строгий подвал документа */}
+      <footer className="border-t border-zinc-200 bg-white mt-6 no-print">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-zinc-500">
+          <span className="font-mono">
+            ИНЖСНАБ.B2B · Заявка №{scenario.number} · Контрагент: {scenario.payer.name} (ИНН {scenario.payer.inn})
           </span>
           <span>
-            Все реквизиты и документы учебные • Счёт {scenario.invoice.number} не предназначен для реальной оплаты
+            Учебный стенд · Все реквизиты и счёт {scenario.invoice.number} вымышленные и не предназначены для оплаты
           </span>
         </div>
       </footer>
@@ -289,17 +353,27 @@ export function App() {
         onSendMessage={(txt) => appendBuyerMessage(txt)}
       />
 
-      {/* Toast-уведомление */}
+      <PdfPreviewModal
+        isOpen={isPdfPreviewOpen}
+        invoiceNumber={scenario.invoice.number}
+        filename={scenario.invoice.filename}
+        pdfUrl={pdfUrl}
+        onClose={() => setIsPdfPreviewOpen(false)}
+        onDownload={handleDownloadInvoice}
+      />
+
+      {/* Строгое системное уведомление */}
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg border border-slate-700 flex items-center gap-2.5 text-xs font-medium animate-fade-in"
+          className="no-print fixed bottom-4 right-4 z-50 max-w-sm bg-zinc-950 text-zinc-100 px-3.5 py-2.5 rounded-md shadow-xl border border-zinc-800 flex items-center gap-2 text-xs font-medium"
         >
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
     </div>
   );
 }
+
 export default App;

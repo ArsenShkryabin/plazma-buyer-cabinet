@@ -1,18 +1,14 @@
 import { useState } from 'react';
 import {
   X,
-  CheckCircle2,
-  Clock,
-  Truck,
   Send,
-  ArrowDown,
-  CreditCard,
-  MessageSquareText,
+  FileDown,
+  ExternalLink,
 } from 'lucide-react';
 import type { BuyerMessage, OrderItem } from '../types';
 import { formatRubles } from '../utils/format';
 
-/* ================= 1. Модальное окно деталей позиции ================= */
+/* ================= 1. Карточка позиции заявки ================= */
 interface ItemDetailModalProps {
   item: OrderItem | null;
   onClose: () => void;
@@ -43,112 +39,102 @@ export function ItemDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full overflow-hidden"
+        className="bg-white rounded-lg border border-zinc-300 shadow-2xl max-w-lg w-full overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="px-5 py-3.5 bg-[#FAFAFA] border-b border-zinc-200 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-xs font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md">
-              Позиция №{item.id}
+            <span className="font-mono text-xs font-semibold text-zinc-800">
+              Строка спецификации #{String(item.id).padStart(2, '0')}
             </span>
-            {isMatched ? (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Подобрано
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-md">
-                <Clock className="w-3.5 h-3.5" />
-                Ожидает подбора
-              </span>
-            )}
+            <span
+              className={`text-[11px] font-medium px-2 py-0.5 rounded border ${
+                isMatched
+                  ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                  : 'bg-amber-50 text-amber-900 border-amber-300'
+              }`}
+            >
+              {isMatched ? 'Подобрано' : 'На подборе'}
+            </span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer"
+            className="text-zinc-400 hover:text-zinc-900 p-1 rounded cursor-pointer"
             aria-label="Закрыть"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4 text-sm">
-          {/* Сопоставление наименований */}
-          <div className="space-y-2">
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-              <div className="text-xs text-slate-500">Исходная позиция в вашей заявке:</div>
-              <div className="font-medium text-slate-900 mt-0.5 break-words">
+        <div className="p-5 space-y-4 text-xs">
+          <div className="border border-zinc-200 rounded-md divide-y divide-zinc-200">
+            <div className="p-3 bg-[#FAFAFA]">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                Наименование в заявке покупателя
+              </div>
+              <div className="text-sm font-medium text-zinc-900 mt-1 break-words">
                 {item.clientName}
               </div>
             </div>
 
-            <div className="flex justify-center">
-              <ArrowDown className="w-4 h-4 text-slate-400" />
-            </div>
-
-            {isMatched ? (
-              <div className="rounded-xl bg-blue-50/50 border border-blue-200 p-3.5 space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-blue-800">
-                    Предложенный товар поставщика:
+            <div className="p-3 bg-white">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                  Номенклатура поставщика
+                </span>
+                {item.supplierSku && (
+                  <span className="font-mono text-[11px] font-semibold text-zinc-700 bg-zinc-100 px-1.5 py-0.5 rounded">
+                    Код: {item.supplierSku}
                   </span>
-                  {item.supplierSku && (
-                    <span className="font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
-                      Арт: {item.supplierSku}
-                    </span>
-                  )}
-                </div>
-                <div className="font-semibold text-slate-900 break-words">
+                )}
+              </div>
+              {isMatched ? (
+                <div className="text-sm font-semibold text-zinc-950 mt-1 break-words">
                   {item.supplierName}
                 </div>
-              </div>
-            ) : (
-              <div className="rounded-xl bg-amber-50 border border-dashed border-amber-300 p-3.5 text-xs text-amber-900 leading-relaxed">
-                <strong>Предложение поставщика формируется.</strong> Специалист проверяет складские остатки и сроки поставки по данной позиции. До завершения подбора позиция не включена в итоговую сумму счёта.
-              </div>
-            )}
+              ) : (
+                <p className="text-xs text-amber-950 mt-1 leading-relaxed">
+                  Позиция находится в проработке отдела снабжения. Отсутствие стоимости означает, что товар ещё не оценён и не включён в текущий счёт.
+                </p>
+              )}
+            </div>
           </div>
 
-          {/* Цифры по позиции */}
-          <div className="grid grid-cols-3 gap-2.5 text-center">
-            <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
-              <div className="text-[11px] text-slate-500">Количество</div>
-              <div className="font-bold text-slate-900 mt-0.5 tabular-nums">
+          <div className="grid grid-cols-3 border border-zinc-200 rounded-md divide-x divide-zinc-200 bg-[#FAFAFA] text-center">
+            <div className="p-2.5">
+              <div className="text-[11px] text-zinc-500">Количество</div>
+              <div className="font-mono font-bold text-sm text-zinc-950 mt-0.5">
                 {item.quantity} {item.unit}
               </div>
             </div>
-            <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
-              <div className="text-[11px] text-slate-500">Цена за ед.</div>
-              <div className="font-bold text-slate-900 mt-0.5 tabular-nums">
-                {isMatched ? formatRubles(item.unitPriceKopecks!, true) : 'Уточняется'}
+            <div className="p-2.5">
+              <div className="text-[11px] text-zinc-500">Цена за ед.</div>
+              <div className="font-mono font-bold text-sm text-zinc-950 mt-0.5">
+                {isMatched ? formatRubles(item.unitPriceKopecks!, true) : 'На расчёте'}
               </div>
             </div>
-            <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
-              <div className="text-[11px] text-slate-500">Сумма</div>
-              <div className="font-bold text-slate-900 mt-0.5 tabular-nums">
+            <div className="p-2.5">
+              <div className="text-[11px] text-zinc-500">Сумма</div>
+              <div className="font-mono font-bold text-sm text-zinc-950 mt-0.5">
                 {isMatched ? formatRubles(item.lineTotalKopecks!, true) : '—'}
               </div>
             </div>
           </div>
 
           {item.shippingEta && (
-            <div className="flex items-center gap-2 text-xs text-slate-600 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200/70">
-              <Truck className="w-4 h-4 text-blue-600 shrink-0" />
-              <span>
-                Срок отгрузки по позиции: <strong>{item.shippingEta}</strong>
-              </span>
+            <div className="text-xs text-zinc-600">
+              Срок готовности к отгрузке: <strong className="text-zinc-900">{item.shippingEta}</strong>
             </div>
           )}
 
-          {/* Быстрый вопрос менеджеру по конкретной позиции */}
-          <form onSubmit={handleSubmit} className="pt-2 border-t border-slate-200 space-y-2">
-            <label className="block text-xs font-semibold text-slate-700">
-              Комментарий или вопрос менеджеру по позиции №{item.id}:
+          <form onSubmit={handleSubmit} className="pt-3 border-t border-zinc-200 space-y-2">
+            <label className="block font-semibold text-zinc-800">
+              Уточнение инженеру по строке #{String(item.id).padStart(2, '0')}:
             </label>
             <div className="flex gap-2">
               <input
@@ -157,15 +143,15 @@ export function ItemDetailModal({
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder={
                   isMatched
-                    ? 'Например: подойдёт ли аналог другого производителя?'
-                    : 'Например: допустима замена на сборный узел из муфты и переходника'
+                    ? 'Например: приложите паспорт качества Sinikon к отгрузке'
+                    : 'Например: согласуем замену на тройник с переходом 160×110 другого бренда'
                 }
-                className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                className="flex-1 px-3 py-2 text-xs rounded-md border border-zinc-300 focus:outline-none focus:border-zinc-900"
               />
               <button
                 type="submit"
                 disabled={!question.trim()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold bg-zinc-900 text-white hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Отправить</span>
@@ -178,7 +164,7 @@ export function ItemDetailModal({
   );
 }
 
-/* ================= 2. Модальное окно «Сообщить об оплате» ================= */
+/* ================= 2. Модальное окно уведомления об оплате ================= */
 interface ReportPaymentModalProps {
   isOpen: boolean;
   invoiceNumber: string;
@@ -206,35 +192,34 @@ export function ReportPaymentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full overflow-hidden"
+        className="bg-white rounded-lg border border-zinc-300 shadow-2xl max-w-md w-full overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-2 font-bold text-slate-900">
-            <CreditCard className="w-4 h-4 text-blue-600" />
-            <span>Сообщить об оплате счёта</span>
-          </div>
+        <div className="px-5 py-3.5 bg-[#FAFAFA] border-b border-zinc-200 flex items-center justify-between">
+          <span className="text-sm font-bold text-zinc-950">
+            Уведомление об оплате счёта
+          </span>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer"
+            className="text-zinc-400 hover:text-zinc-900 p-1 rounded cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-sm">
-          <p className="text-xs text-slate-600 leading-relaxed">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+          <p className="text-zinc-600 leading-relaxed">
             Укажите номер платёжного поручения по счёту{' '}
-            <strong className="font-mono">{invoiceNumber}</strong>, чтобы менеджер сразу поставил подобранные товары в складской резерв до поступления банковской выписки.
+            <strong className="font-mono text-zinc-900">{invoiceNumber}</strong>, чтобы отдел снабжения зафиксировал складской резерв до поступления банковской выписки.
           </p>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block font-semibold text-zinc-800 mb-1">
               Номер платёжного поручения *
             </label>
             <input
@@ -242,21 +227,20 @@ export function ReportPaymentModal({
               required
               value={orderNum}
               onChange={(e) => setOrderNum(e.target.value)}
-              placeholder="Например: 418"
-              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 font-mono"
+              className="w-full px-3 py-2 text-sm rounded-md border border-zinc-300 focus:outline-none focus:border-zinc-900 font-mono"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Комментарий для бухгалтерии / менеджера (необязательно)
+            <label className="block font-semibold text-zinc-800 mb-1">
+              Примечание (необязательно)
             </label>
             <textarea
               rows={2}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              placeholder="Например: оплатили 9 готовых позиций, по 10-й ждём отдельный счёт"
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              placeholder="Например: оплатили 9 позиций по предварительному счёту"
+              className="w-full px-3 py-2 text-xs rounded-md border border-zinc-300 focus:outline-none focus:border-zinc-900"
             />
           </div>
 
@@ -264,15 +248,15 @@ export function ReportPaymentModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+              className="px-3.5 py-2 rounded-md text-xs font-medium text-zinc-600 hover:bg-zinc-100 cursor-pointer"
             >
               Отмена
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition cursor-pointer"
+              className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 cursor-pointer"
             >
-              Подтвердить отправку
+              Зарегистрировать платёж
             </button>
           </div>
         </form>
@@ -281,7 +265,7 @@ export function ReportPaymentModal({
   );
 }
 
-/* ================= 3. Модальное окно диалога с менеджером ================= */
+/* ================= 3. Диалог с инженером комплектации ================= */
 interface ManagerChatModalProps {
   isOpen: boolean;
   orderNumber: string;
@@ -312,57 +296,52 @@ export function ManagerChatModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full flex flex-col max-h-[85vh] overflow-hidden"
+        className="bg-white rounded-lg border border-zinc-300 shadow-2xl max-w-lg w-full flex flex-col max-h-[85vh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <MessageSquareText className="w-4 h-4 text-blue-600" />
-            <div>
-              <div className="text-sm font-bold text-slate-900">
-                Сообщения по заявке №{orderNumber}
-              </div>
-              <div className="text-xs text-slate-500">Менеджер: {managerName}</div>
+        <div className="px-5 py-3.5 bg-[#FAFAFA] border-b border-zinc-200 flex items-center justify-between">
+          <div>
+            <div className="text-sm font-bold text-zinc-950">
+              Переписка по заявке №{orderNumber}
             </div>
+            <div className="text-xs text-zinc-500">Инженер комплектации: {managerName}</div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer"
+            className="text-zinc-400 hover:text-zinc-900 p-1 rounded cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-3 flex-1 bg-slate-50/60">
+        <div className="p-4 overflow-y-auto space-y-3 flex-1 bg-[#F6F6F4]">
           {messages.map((msg) => (
             <div
               key={msg.id}
-              className={`rounded-xl p-3 text-xs space-y-1 max-w-[90%] ${
+              className={`rounded-md p-3 text-xs space-y-1 max-w-[88%] ${
                 msg.author === 'buyer'
-                  ? 'ml-auto bg-blue-600 text-white'
-                  : 'mr-auto bg-white border border-slate-200 text-slate-800'
+                  ? 'ml-auto bg-zinc-900 text-white'
+                  : 'mr-auto bg-white border border-zinc-200 text-zinc-800'
               }`}
             >
-              <div className="flex items-center justify-between gap-3 opacity-80 text-[10px]">
-                <span className="font-semibold">
-                  {msg.author === 'buyer' ? 'Вы (Покупатель)' : managerName}
-                </span>
+              <div className="flex items-center justify-between gap-3 opacity-70 text-[10px] font-mono">
+                <span>{msg.author === 'buyer' ? 'Покупатель' : managerName}</span>
                 <span>{msg.createdAt}</span>
               </div>
               {msg.itemRef && (
                 <div
                   className={`inline-block text-[10px] font-mono px-1.5 py-0.5 rounded ${
                     msg.author === 'buyer'
-                      ? 'bg-blue-500 text-white'
-                      : 'bg-slate-100 text-slate-700'
+                      ? 'bg-zinc-800 text-zinc-200'
+                      : 'bg-zinc-100 text-zinc-700'
                   }`}
                 >
-                  По позиции №{msg.itemRef}
+                  Строка #{String(msg.itemRef).padStart(2, '0')}
                 </div>
               )}
               <p className="leading-relaxed">{msg.text}</p>
@@ -372,24 +351,102 @@ export function ManagerChatModal({
 
         <form
           onSubmit={handleSubmit}
-          className="p-4 bg-white border-t border-slate-200 flex gap-2"
+          className="p-3.5 bg-white border-t border-zinc-200 flex gap-2"
         >
           <input
             type="text"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Напишите вопрос по подбору, замене или отгрузке..."
-            className="flex-1 px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+            placeholder="Сообщение по заменам, срокам поставки или документам..."
+            className="flex-1 px-3 py-2 text-xs rounded-md border border-zinc-300 focus:outline-none focus:border-zinc-900"
           />
           <button
             type="submit"
             disabled={!text.trim()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold bg-zinc-900 text-white hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
             <span>Отправить</span>
           </button>
         </form>
+      </div>
+    </div>
+  );
+}
+
+/* ================= 4. Встроенный предпросмотр PDF-счёта ================= */
+interface PdfPreviewModalProps {
+  isOpen: boolean;
+  invoiceNumber: string;
+  filename: string;
+  pdfUrl: string;
+  onClose: () => void;
+  onDownload: () => void;
+}
+
+export function PdfPreviewModal({
+  isOpen,
+  invoiceNumber,
+  filename,
+  pdfUrl,
+  onClose,
+  onDownload,
+}: PdfPreviewModalProps) {
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 p-3 sm:p-6"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-lg border border-zinc-300 shadow-2xl max-w-4xl w-full h-[88vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-4 py-3 bg-[#FAFAFA] border-b border-zinc-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-bold text-zinc-950">
+              Предпросмотр счёта {invoiceNumber}
+            </span>
+            <span className="font-mono text-xs text-zinc-500">({filename})</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <a
+              href={pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium text-zinc-700 bg-white hover:bg-zinc-100 border border-zinc-300 transition"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">В новой вкладке</span>
+            </a>
+            <button
+              type="button"
+              onClick={onDownload}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold text-white bg-zinc-900 hover:bg-zinc-800 transition cursor-pointer"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>Скачать PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-zinc-400 hover:text-zinc-900 p-1 rounded cursor-pointer"
+              aria-label="Закрыть предпросмотр"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 bg-zinc-200">
+          <iframe
+            src={pdfUrl}
+            title={`Счёт ${invoiceNumber}`}
+            className="w-full h-full border-0"
+          />
+        </div>
       </div>
     </div>
   );
