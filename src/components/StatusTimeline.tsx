@@ -59,13 +59,13 @@ export function StatusTimeline({ scenario, metrics, paymentReport }: StatusTimel
               style={{ width: `${metrics.progressPercent}%` }}
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+          <div className="mt-1.5 flex items-center justify-between gap-3 text-[11px] text-slate-500">
             <span>
               {metrics.pendingCount > 0
-                ? `Ожидают подбора: ${metrics.pendingCount} поз.`
+                ? `Ожидает подбора: ${metrics.pendingCount} поз.`
                 : 'Все позиции оценены'}
             </span>
-            {nextStageDef && <span>Далее: {nextStageDef.shortTitle}</span>}
+            {nextStageDef && <span className="shrink-0">Далее: {nextStageDef.shortTitle}</span>}
           </div>
         </div>
       </div>
