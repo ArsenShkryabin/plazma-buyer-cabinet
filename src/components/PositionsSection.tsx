@@ -5,10 +5,15 @@ import {
   X,
   MessageSquarePlus,
   ChevronRight,
+  ArrowUpDown,
 } from 'lucide-react';
 import type { OrderItem } from '../types';
 import type { OrderMetrics } from '../utils/format';
-import { formatRubles, exportItemsToCsv } from '../utils/format';
+import {
+  extractTechMatchTags,
+  formatRubles,
+  exportItemsToCsv,
+} from '../utils/format';
 
 interface PositionsSectionProps {
   orderNumber: string;
@@ -19,6 +24,7 @@ interface PositionsSectionProps {
 }
 
 type StatusFilter = 'all' | 'matched' | 'pending';
+type SortMode = 'id_asc' | 'pending_first' | 'sum_desc' | 'sum_asc';
 
 export function PositionsSection({
   orderNumber,
@@ -30,6 +36,7 @@ export function PositionsSection({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [etaFilter, setEtaFilter] = useState<string>('all');
+  const [sortMode, setSortMode] = useState<SortMode>('id_asc');
 
   const availableEtas = useMemo(() => {
     const set = new Set<string>();
@@ -41,7 +48,7 @@ export function PositionsSection({
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return items.filter((item) => {
+    const base = items.filter((item) => {
       if (statusFilter === 'matched' && item.status !== 'matched') return false;
       if (statusFilter === 'pending' && item.status !== 'pending') return false;
       if (etaFilter !== 'all' && item.shippingEta !== etaFilter) return false;
@@ -53,12 +60,34 @@ export function PositionsSection({
       const inId = String(item.id) === q || `0${item.id}` === q;
       return inClient || inSupplier || inSku || inId;
     });
-  }, [items, searchQuery, statusFilter, etaFilter]);
+
+    const sorted = [...base];
+    sorted.sort((a, b) => {
+      if (sortMode === 'pending_first') {
+        if (a.status !== b.status) return a.status === 'pending' ? -1 : 1;
+        return a.id - b.id;
+      }
+      if (sortMode === 'sum_desc') {
+        const sumA = a.lineTotalKopecks ?? -1;
+        const sumB = b.lineTotalKopecks ?? -1;
+        return sumB - sumA || a.id - b.id;
+      }
+      if (sortMode === 'sum_asc') {
+        const sumA = a.lineTotalKopecks ?? Number.MAX_SAFE_INTEGER;
+        const sumB = b.lineTotalKopecks ?? Number.MAX_SAFE_INTEGER;
+        return sumA - sumB || a.id - b.id;
+      }
+      return a.id - b.id;
+    });
+
+    return sorted;
+  }, [items, searchQuery, statusFilter, etaFilter, sortMode]);
 
   const handleResetFilters = () => {
     setSearchQuery('');
     setStatusFilter('all');
     setEtaFilter('all');
+    setSortMode('id_asc');
   };
 
   const handleExportCsv = () => {
@@ -71,7 +100,7 @@ export function PositionsSection({
       aria-label="Спецификация товарных позиций"
       className="bg-white rounded-lg border border-zinc-200 print-flat overflow-hidden"
     >
-      {/* Верхняя панель спецификации: заголовок, табы, поиск и CSV */}
+      {/* Верхняя панель спецификации: заголовок, табы, поиск, сортировка и CSV */}
       <div className="p-4 sm:p-5 border-b border-zinc-200 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
@@ -79,7 +108,7 @@ export function PositionsSection({
               Ведомость сопоставления номенклатуры
             </h2>
             <p className="text-xs text-zinc-500 mt-0.5">
-              Каждая строка связывает исходную позицию вашей заявки с подобранным товаром поставщика, ценой и сроком отгрузки
+              Сопоставление исходных строк вашей заявки с номенклатурой поставщика, техническими эквивалентами и сроками отгрузки
             </p>
           </div>
 
@@ -93,8 +122,8 @@ export function PositionsSection({
           </button>
         </div>
 
-        {/* Инструменты фильтрации и поиска */}
-        <div className="no-print flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+        {/* Инструменты фильтрации, поиска и сортировки */}
+        <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           {/* Сегментированные вкладки фильтра */}
           <div className="inline-flex flex-wrap items-center p-0.5 rounded-md bg-zinc-100 border border-zinc-200/80 w-fit">
             <button
@@ -138,26 +167,45 @@ export function PositionsSection({
             </button>
           </div>
 
-          {/* Строка поиска */}
-          <div className="relative flex-1 md:max-w-sm">
-            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Фильтр по названию, Ду/DN, артикулу DEMO-..."
-              className="w-full pl-8 pr-7 py-1.5 text-xs rounded-md border border-zinc-300 bg-white focus:outline-none focus:border-zinc-900 transition"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
-                aria-label="Очистить поиск"
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 lg:justify-end">
+            {/* Строка поиска */}
+            <div className="relative flex-1 lg:max-w-xs">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Фильтр по названию, Ду/DN, DEMO-..."
+                aria-label="Поиск по товарным позициям"
+                className="w-full pl-8 pr-7 py-1.5 text-xs rounded-md border border-zinc-300 bg-white focus:outline-none focus:border-zinc-900 transition"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                  aria-label="Очистить поиск"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Селектор сортировки */}
+            <div className="inline-flex items-center gap-1.5 shrink-0">
+              <ArrowUpDown className="w-3.5 h-3.5 text-zinc-400 shrink-0 hidden sm:block" />
+              <select
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as SortMode)}
+                aria-label="Сортировка позиций"
+                className="py-1.5 px-2.5 text-xs rounded-md border border-zinc-300 bg-white text-zinc-700 focus:outline-none focus:border-zinc-900 cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+                <option value="id_asc">По порядку заявки (01–10)</option>
+                <option value="pending_first">Сначала на подборе</option>
+                <option value="sum_desc">По сумме: по убыванию</option>
+                <option value="sum_asc">По сумме: по возрастанию</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -219,8 +267,8 @@ export function PositionsSection({
               <thead>
                 <tr className="bg-[#FAFAFA] border-b border-zinc-200 text-[11px] font-mono uppercase tracking-wider text-zinc-500">
                   <th className="py-2.5 pl-5 pr-2 w-11">№</th>
-                  <th className="py-2.5 px-3 w-[32%]">Запрос покупателя (по заявке)</th>
-                  <th className="py-2.5 px-3 w-[36%]">Предложение поставщика и срок отгрузки</th>
+                  <th className="py-2.5 px-3 w-[31%]">Запрос покупателя (по заявке)</th>
+                  <th className="py-2.5 px-3 w-[37%]">Предложение поставщика и сверка параметров</th>
                   <th className="py-2.5 px-3 text-right whitespace-nowrap">Кол-во</th>
                   <th className="py-2.5 px-3 text-right whitespace-nowrap">Цена, ₽</th>
                   <th className="py-2.5 pr-5 pl-3 text-right whitespace-nowrap">Сумма, ₽</th>
@@ -233,6 +281,10 @@ export function PositionsSection({
                     item.status === 'matched' &&
                     item.unitPriceKopecks !== null &&
                     item.lineTotalKopecks !== null;
+                  const techTags = extractTechMatchTags(
+                    item.clientName,
+                    item.supplierName
+                  );
 
                   return (
                     <tr
@@ -265,23 +317,34 @@ export function PositionsSection({
                         </div>
                       </td>
 
-                      {/* Предложенная позиция поставщика */}
+                      {/* Предложенная позиция поставщика + теги сверки */}
                       <td className="py-3.5 px-3 align-top">
                         {isMatched ? (
-                          <div className="space-y-1">
+                          <div className="space-y-1.5">
                             <div className="font-semibold text-zinc-950 break-words leading-snug">
                               {item.supplierName}
                             </div>
-                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-zinc-500">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500">
                               {item.supplierSku && (
-                                <span className="font-mono text-zinc-700 bg-zinc-100 border border-zinc-200/80 px-1.5 py-0.2 rounded">
+                                <span className="font-mono text-zinc-800 bg-zinc-100 border border-zinc-200 px-1.5 py-0.2 rounded">
                                   Код: {item.supplierSku}
                                 </span>
                               )}
-                              {item.shippingEta && (
-                                <span>Отгрузка: {item.shippingEta}</span>
-                              )}
+                              {techTags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  title="Параметр заявки сверен с номенклатурой поставщика"
+                                  className="font-mono text-[10px] text-emerald-900 bg-emerald-50/80 border border-emerald-200/80 px-1.5 py-0.2 rounded"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
                             </div>
+                            {item.shippingEta && (
+                              <div className="text-[11px] text-zinc-500">
+                                Отгрузка: <span className="text-zinc-700">{item.shippingEta}</span>
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <div className="space-y-1">
@@ -343,7 +406,9 @@ export function PositionsSection({
                 {metrics.hasPendingItems && (
                   <tr className="border-b border-zinc-200 text-amber-950 bg-amber-50/40">
                     <td colSpan={4} className="py-2.5 pl-5 pr-3">
-                      <span className="font-semibold">Необработанные позиции ({metrics.pendingCount} из {metrics.totalCount}):</span>{' '}
+                      <span className="font-semibold">
+                        Необработанные позиции ({metrics.pendingCount} из {metrics.totalCount}):
+                      </span>{' '}
                       стоимость уточняется и будет добавлена после завершения подбора
                     </td>
                     <td colSpan={2} className="py-2.5 pr-5 pl-3 text-right font-mono font-medium">
@@ -384,6 +449,10 @@ export function PositionsSection({
                 item.status === 'matched' &&
                 item.unitPriceKopecks !== null &&
                 item.lineTotalKopecks !== null;
+              const techTags = extractTechMatchTags(
+                item.clientName,
+                item.supplierName
+              );
 
               return (
                 <article
@@ -433,15 +502,27 @@ export function PositionsSection({
                       </div>
                     </div>
 
-                    <div className="px-3 py-2.5">
+                    <div className="px-3 py-2.5 space-y-1.5">
                       {isMatched ? (
                         <>
                           <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
                             Предложение поставщика
                           </div>
-                          <div className="text-xs font-semibold text-zinc-950 break-words mt-0.5">
+                          <div className="text-xs font-semibold text-zinc-950 break-words">
                             {item.supplierName}
                           </div>
+                          {techTags.length > 0 && (
+                            <div className="flex flex-wrap gap-1 pt-0.5">
+                              {techTags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="font-mono text-[10px] text-emerald-900 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </>
                       ) : (
                         <div className="text-xs text-amber-950 leading-relaxed">

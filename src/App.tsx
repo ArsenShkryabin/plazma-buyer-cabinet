@@ -9,6 +9,7 @@ import type {
   BuyerMessage,
   OrderItem,
   OrderStageId,
+  PartialStrategyId,
   PaymentReport,
   PaymentStatusId,
 } from './types';
@@ -38,6 +39,7 @@ import {
 
 const STORAGE_MESSAGES_KEY = 'plazma_buyer_cabinet_messages_v2';
 const STORAGE_PAYMENT_KEY = 'plazma_buyer_cabinet_payment_v2';
+const STORAGE_STRATEGY_KEY = 'plazma_buyer_cabinet_strategy_v2';
 
 const INITIAL_MESSAGES: BuyerMessage[] = [
   {
@@ -85,7 +87,16 @@ export function App() {
     }
   });
 
-  // Подключение к локальному/Docker REST API, если он запущен
+  const [partialStrategy, setPartialStrategy] =
+    useState<PartialStrategyId | null>(() => {
+      try {
+        const saved = localStorage.getItem(STORAGE_STRATEGY_KEY);
+        return saved ? (saved as PartialStrategyId) : null;
+      } catch {
+        return null;
+      }
+    });
+
   useEffect(() => {
     let mounted = true;
     tryFetchOrderRuntimeState('853933').then((res) => {
@@ -129,6 +140,18 @@ export function App() {
     }
   }, [paymentReport]);
 
+  useEffect(() => {
+    try {
+      if (partialStrategy) {
+        localStorage.setItem(STORAGE_STRATEGY_KEY, partialStrategy);
+      } else {
+        localStorage.removeItem(STORAGE_STRATEGY_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }, [partialStrategy]);
+
   const showToast = (msg: string) => setToastMessage(msg);
 
   useEffect(() => {
@@ -171,7 +194,10 @@ export function App() {
     const shareSummary = [
       `Заявка №${scenario.number} (${scenario.payer.name}, ИНН ${scenario.payer.inn})`,
       scenario.invoice.available
-        ? `Счёт: ${scenario.invoice.number} на сумму ${formatRubles(metrics.matchedTotalKopecks, true)} (${metrics.matchedCount} из ${metrics.totalCount} поз., без НДС)`
+        ? `Счёт: ${scenario.invoice.number} на сумму ${formatRubles(
+            metrics.matchedTotalKopecks,
+            true
+          )} (${metrics.matchedCount} из ${metrics.totalCount} поз., без НДС)`
         : 'Статус: на расчёте у поставщика',
       `Ссылка на карточку заявки и PDF-счёт: ${window.location.href}`,
     ].join('\n');
@@ -186,6 +212,11 @@ export function App() {
 
   const handlePrintSpec = () => {
     window.print();
+  };
+
+  const handleSelectPartialStrategy = (strategy: PartialStrategyId) => {
+    setPartialStrategy(strategy);
+    showToast('Выбор порядка комплектации сохранён и передан инженеру');
   };
 
   const handleReportPayment = (paymentOrderNumber: string, comment: string) => {
@@ -235,6 +266,7 @@ export function App() {
   const handleResetDemo = () => {
     setStage(DEFAULT_STAGE);
     setPaymentReport(null);
+    setPartialStrategy(null);
     setMessages(INITIAL_MESSAGES);
     if (apiMode === 'api') {
       void syncPaymentReportToApi(scenario.number, null);
@@ -245,6 +277,7 @@ export function App() {
 
   const hasCustomInteractions =
     paymentReport !== null ||
+    partialStrategy !== null ||
     messages.length !== INITIAL_MESSAGES.length ||
     stage !== DEFAULT_STAGE;
 
@@ -276,10 +309,12 @@ export function App() {
 
       {/* Рабочая область документа заявки */}
       <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5 print-full-width">
-        {/* 1. Маршрут обработки, требуемое действие и лог ERP */}
+        {/* 1. Маршрут обработки, требуемое действие, выбор стратегии 9/10 и лог ERP */}
         <StatusTimeline
           scenario={scenario}
           paymentReport={paymentReport}
+          partialStrategy={partialStrategy}
+          onSelectPartialStrategy={handleSelectPartialStrategy}
         />
 
         {/* 2. Ведомость позиций (слева) + Финансовая сводка и счёт (справа sticky) */}
@@ -304,6 +339,7 @@ export function App() {
               onOpenPdfPreview={() => setIsPdfPreviewOpen(true)}
               onShareWithAccounting={handleShareWithAccounting}
               onOpenReportPayment={() => setIsPaymentModalOpen(true)}
+              onNotify={showToast}
             />
           </div>
         </div>

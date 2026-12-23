@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   X,
   Send,
@@ -6,7 +6,29 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import type { BuyerMessage, OrderItem } from '../types';
-import { formatRubles } from '../utils/format';
+import { extractTechMatchTags, formatRubles } from '../utils/format';
+
+/**
+ * Хук доступности модальных окон: закрытие по Escape и блокировка фонового скролла.
+ */
+function useModalBehavior(isOpen: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+}
 
 /* ================= 1. Карточка позиции заявки ================= */
 interface ItemDetailModalProps {
@@ -21,6 +43,7 @@ export function ItemDetailModal({
   onAskAboutItem,
 }: ItemDetailModalProps) {
   const [question, setQuestion] = useState('');
+  useModalBehavior(item !== null, onClose);
 
   if (!item) return null;
 
@@ -28,6 +51,7 @@ export function ItemDetailModal({
     item.status === 'matched' &&
     item.unitPriceKopecks !== null &&
     item.lineTotalKopecks !== null;
+  const techTags = extractTechMatchTags(item.clientName, item.supplierName);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,6 +63,9 @@ export function ItemDetailModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Строка спецификации №${item.id}`}
       className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4"
       onClick={onClose}
     >
@@ -82,7 +109,7 @@ export function ItemDetailModal({
               </div>
             </div>
 
-            <div className="p-3 bg-white">
+            <div className="p-3 bg-white space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
                   Номенклатура поставщика
@@ -94,11 +121,26 @@ export function ItemDetailModal({
                 )}
               </div>
               {isMatched ? (
-                <div className="text-sm font-semibold text-zinc-950 mt-1 break-words">
-                  {item.supplierName}
-                </div>
+                <>
+                  <div className="text-sm font-semibold text-zinc-950 break-words">
+                    {item.supplierName}
+                  </div>
+                  {techTags.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      <span className="text-[11px] text-zinc-500">Сверка параметров:</span>
+                      {techTags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="font-mono text-[10px] text-emerald-900 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </>
               ) : (
-                <p className="text-xs text-amber-950 mt-1 leading-relaxed">
+                <p className="text-xs text-amber-950 leading-relaxed">
                   Позиция находится в проработке отдела снабжения. Отсутствие стоимости означает, что товар ещё не оценён и не включён в текущий счёт.
                 </p>
               )}
@@ -180,6 +222,7 @@ export function ReportPaymentModal({
 }: ReportPaymentModalProps) {
   const [orderNum, setOrderNum] = useState('418');
   const [comment, setComment] = useState('');
+  useModalBehavior(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -192,6 +235,9 @@ export function ReportPaymentModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Уведомление об оплате счёта"
       className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4"
       onClick={onClose}
     >
@@ -206,6 +252,7 @@ export function ReportPaymentModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Закрыть"
             className="text-zinc-400 hover:text-zinc-900 p-1 rounded cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -284,6 +331,7 @@ export function ManagerChatModal({
   onSendMessage,
 }: ManagerChatModalProps) {
   const [text, setText] = useState('');
+  useModalBehavior(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -296,6 +344,9 @@ export function ManagerChatModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Переписка по заявке №${orderNumber}`}
       className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4"
       onClick={onClose}
     >
@@ -313,6 +364,7 @@ export function ManagerChatModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Закрыть"
             className="text-zinc-400 hover:text-zinc-900 p-1 rounded cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -392,10 +444,15 @@ export function PdfPreviewModal({
   onClose,
   onDownload,
 }: PdfPreviewModalProps) {
+  useModalBehavior(isOpen, onClose);
+
   if (!isOpen) return null;
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Предпросмотр счёта ${invoiceNumber}`}
       className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 p-3 sm:p-6"
       onClick={onClose}
     >

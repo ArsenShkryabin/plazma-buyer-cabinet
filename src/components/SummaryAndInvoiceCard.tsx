@@ -3,10 +3,17 @@ import {
   ExternalLink,
   Eye,
   Share2,
+  FileSpreadsheet,
+  FileCheck2,
+  ShieldCheck,
 } from 'lucide-react';
 import type { OrderScenario, PaymentReport, PaymentStatusId } from '../types';
 import type { OrderMetrics } from '../utils/format';
-import { formatRubles, resolvePublicAssetUrl } from '../utils/format';
+import {
+  exportItemsToCsv,
+  formatRubles,
+  resolvePublicAssetUrl,
+} from '../utils/format';
 
 interface SummaryAndInvoiceCardProps {
   scenario: OrderScenario;
@@ -17,6 +24,7 @@ interface SummaryAndInvoiceCardProps {
   onOpenPdfPreview: () => void;
   onShareWithAccounting: () => void;
   onOpenReportPayment: () => void;
+  onNotify: (msg: string) => void;
 }
 
 export function SummaryAndInvoiceCard({
@@ -28,9 +36,22 @@ export function SummaryAndInvoiceCard({
   onOpenPdfPreview,
   onShareWithAccounting,
   onOpenReportPayment,
+  onNotify,
 }: SummaryAndInvoiceCardProps) {
   const pendingItems = scenario.items.filter((i) => i.status === 'pending');
   const pdfHref = resolvePublicAssetUrl(scenario.invoice.url);
+
+  const updStatusText =
+    scenario.stage === 'shipped'
+      ? 'Отправлен в ЭДО и передан с водителем'
+      : scenario.stage === 'in_fulfillment'
+      ? 'Черновик УПД сформирован на складе'
+      : 'Формируется при отгрузке';
+
+  const certStatusText =
+    scenario.stage === 'shipped' || scenario.stage === 'in_fulfillment'
+      ? 'Паспорта ГОСТ (Sinikon SN4) приложены'
+      : 'Доступны после комплектации партии';
 
   return (
     <aside aria-label="Финансовая сводка и счёт" className="space-y-4">
@@ -58,7 +79,11 @@ export function SummaryAndInvoiceCard({
                   {formatRubles(metrics.matchedTotalKopecks)}
                 </div>
                 <div className="text-[11px] text-zinc-500 mt-1">
-                  Точная сумма: <span className="font-mono">{formatRubles(metrics.matchedTotalKopecks, true)}</span> · Без НДС
+                  Точная сумма:{' '}
+                  <span className="font-mono">
+                    {formatRubles(metrics.matchedTotalKopecks, true)}
+                  </span>{' '}
+                  · Без НДС
                 </div>
               </>
             ) : (
@@ -101,7 +126,7 @@ export function SummaryAndInvoiceCard({
                 Сумма не окончательная и увеличится
               </div>
               <p className="text-zinc-700 leading-relaxed text-[11px]">
-                В текущий итог <strong>131 786 ₽</strong> не входит{' '}
+                В текущий итог <strong>{formatRubles(metrics.matchedTotalKopecks)}</strong> не входит{' '}
                 {pendingItems.length === 1
                   ? `позиция №${pendingItems[0].id} («${pendingItems[0].clientName}», ${pendingItems[0].quantity} ${pendingItems[0].unit})`
                   : `${pendingItems.length} поз. в подборе`}
@@ -138,7 +163,7 @@ export function SummaryAndInvoiceCard({
       <div className="bg-white rounded-lg border border-zinc-200 print-flat overflow-hidden">
         <div className="px-4 py-3 bg-[#FAFAFA] border-b border-zinc-200 flex items-center justify-between">
           <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-600">
-            Платёжный документ
+            Счёт и документооборот (ЭДО)
           </span>
           {scenario.invoice.available && (
             <span className="font-mono text-[11px] font-semibold text-zinc-900">
@@ -242,16 +267,75 @@ export function SummaryAndInvoiceCard({
                   </div>
                 )}
               </div>
-
-              <p className="text-[11px] text-zinc-400 leading-relaxed pt-1 border-t border-zinc-100">
-                {scenario.invoice.note}
-              </p>
             </>
           ) : (
             <div className="text-xs text-zinc-600 space-y-1">
               <p className="font-semibold text-zinc-900">Счёт ещё не выпущен</p>
               <p className="leading-relaxed">{scenario.invoice.note}</p>
             </div>
+          )}
+
+          {/* Реестр сопутствующих B2B-документов по заказу */}
+          <div className="no-print pt-3 border-t border-zinc-200 space-y-2">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+              Комплект документов по сделке
+            </div>
+            <ul className="divide-y divide-zinc-200 border border-zinc-200 rounded-md bg-[#FAFAFA] text-xs">
+              <li className="px-3 py-2 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-zinc-700">
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                  <span>Ведомость КП (CSV)</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportItemsToCsv(scenario.number, scenario.items);
+                    onNotify(`Ведомость заявки №${scenario.number} выгружена в CSV`);
+                  }}
+                  className="font-mono text-[11px] font-semibold text-zinc-900 underline underline-offset-2 hover:text-zinc-600 cursor-pointer"
+                >
+                  Скачать
+                </button>
+              </li>
+
+              <li className="px-3 py-2 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-zinc-700">
+                  <FileCheck2 className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                  <span>УПД (ЭДО / оригинал)</span>
+                </span>
+                <span
+                  className={`text-[11px] text-right ${
+                    scenario.stage === 'shipped'
+                      ? 'text-emerald-800 font-medium'
+                      : 'text-zinc-500'
+                  }`}
+                >
+                  {updStatusText}
+                </span>
+              </li>
+
+              <li className="px-3 py-2 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-zinc-700">
+                  <ShieldCheck className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                  <span>Паспорта качества</span>
+                </span>
+                <span
+                  className={`text-[11px] text-right ${
+                    scenario.stage === 'shipped' || scenario.stage === 'in_fulfillment'
+                      ? 'text-emerald-800 font-medium'
+                      : 'text-zinc-500'
+                  }`}
+                >
+                  {certStatusText}
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          {scenario.invoice.available && (
+            <p className="text-[11px] text-zinc-400 leading-relaxed pt-1">
+              {scenario.invoice.note}
+            </p>
           )}
         </div>
       </div>

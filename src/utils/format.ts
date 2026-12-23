@@ -12,7 +12,6 @@ export interface OrderMetrics {
 
 /**
  * Динамический расчёт показателей заявки строго по массиву позиций.
- * Исключает расхождения между позициями и блоком «Итого».
  */
 export function calculateOrderMetrics(items: OrderItem[]): OrderMetrics {
   const totalCount = items.length;
@@ -56,8 +55,58 @@ export function calculateOrderMetrics(items: OrderItem[]): OrderMetrics {
 }
 
 /**
+ * Сопоставляет технические параметры между наименованием клиента и номенклатурой поставщика,
+ * объясняя покупателю, почему при разной записи позиции эквивалентны (Ду110 <-> DN110, 3 м <-> 3000 мм, SN4, углы).
+ */
+export function extractTechMatchTags(
+  clientName: string,
+  supplierName: string | null
+): string[] {
+  if (!supplierName) return [];
+  const tags: string[] = [];
+
+  // 1. Сверка диаметра: Ду110 <-> DN110 или DN110 <-> DN110 / DN160 <-> DN160
+  const clientDu = clientName.match(/Ду\s*(\d+)/i);
+  const supplierDn = supplierName.match(/DN\s*(\d+(?:\/\d+)?)/i);
+  const clientDn = clientName.match(/DN\s*(\d+(?:\/\d+)?)/i);
+
+  if (clientDu && supplierDn && clientDu[1] === supplierDn[1]) {
+    tags.push(`Ду${clientDu[1]} = DN${supplierDn[1]}`);
+  } else if (clientDn && supplierDn && clientDn[1] === supplierDn[1]) {
+    tags.push(`DN${supplierDn[1]}`);
+  }
+
+  // 2. Сверка материала: НПВХ <-> ПВХ (для наружной канализации это один стандарт PVC-U)
+  if (/НПВХ/i.test(clientName) && /ПВХ/i.test(supplierName) && !/НПВХ/i.test(supplierName)) {
+    tags.push('НПВХ = ПВХ (PVC-U)');
+  }
+
+  // 3. Сверка длины: 3 м <-> 3000 мм, 2 м <-> 2000 мм
+  const clientMeters = clientName.match(/(\d+)\s*м(?:\b|$)/i);
+  const supplierMm = supplierName.match(/(\d{3,4})\s*мм/i);
+  if (clientMeters && supplierMm && Number(clientMeters[1]) * 1000 === Number(supplierMm[1])) {
+    tags.push(`${clientMeters[1]} м = ${supplierMm[1]} мм`);
+  }
+
+  // 4. Класс кольцевой жёсткости SN4 / SN8
+  const clientSn = clientName.match(/SN\s*(\d+)/i);
+  const supplierSn = supplierName.match(/SN\s*(\d+)/i);
+  if (supplierSn && (!clientSn || clientSn[1] === supplierSn[1])) {
+    tags.push(`SN${supplierSn[1]}`);
+  }
+
+  // 5. Угол отвода / тройника (45°, 87°)
+  const clientAngle = clientName.match(/(\d+)\s*°/);
+  const supplierAngle = supplierName.match(/(\d+)\s*°/);
+  if (clientAngle && supplierAngle && clientAngle[1] === supplierAngle[1]) {
+    tags.push(`Угол ${supplierAngle[1]}°`);
+  }
+
+  return tags;
+}
+
+/**
  * Форматирует сумму в копейках в читаемый вид в рублях.
- * Если копейки равны 00 и showZeroKopecks = false -> "131 786 ₽".
  */
 export function formatRubles(kopecks: number, showZeroKopecks = false): string {
   const rubles = kopecks / 100;
@@ -73,8 +122,7 @@ export function formatRubles(kopecks: number, showZeroKopecks = false): string {
 }
 
 /**
- * Резолвит корректный URL к статическому файлу с учётом Vite BASE_URL
- * (работает и в корне домена, и в подпапке GitHub Pages).
+ * Резолвит корректный URL к статическому файлу с учётом Vite BASE_URL.
  */
 export function resolvePublicAssetUrl(relativePath: string): string {
   const clean = relativePath.replace(/^\/+/, '');
@@ -114,7 +162,7 @@ export async function downloadFileByUrl(url: string, filename: string): Promise<
 }
 
 /**
- * Экспортирует текущую спецификацию заявки в CSV (с UTF-8 BOM для корректного открытия в Excel).
+ * Экспортирует текущую спецификацию заявки в CSV (с UTF-8 BOM для Excel).
  */
 export function exportItemsToCsv(orderNumber: string, items: OrderItem[]): void {
   const headers = [
@@ -146,8 +194,12 @@ export function exportItemsToCsv(orderNumber: string, items: OrderItem[]): void 
     item.supplierSku ?? '—',
     item.quantity,
     item.unit,
-    item.unitPriceKopecks !== null ? (item.unitPriceKopecks / 100).toFixed(2).replace('.', ',') : 'Уточняется',
-    item.lineTotalKopecks !== null ? (item.lineTotalKopecks / 100).toFixed(2).replace('.', ',') : 'Уточняется',
+    item.unitPriceKopecks !== null
+      ? (item.unitPriceKopecks / 100).toFixed(2).replace('.', ',')
+      : 'Уточняется',
+    item.lineTotalKopecks !== null
+      ? (item.lineTotalKopecks / 100).toFixed(2).replace('.', ',')
+      : 'Уточняется',
     item.shippingEta ?? 'Уточняется',
     item.status === 'matched' ? 'Подобрано' : 'В подборе',
   ]);

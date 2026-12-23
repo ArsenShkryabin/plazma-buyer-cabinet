@@ -9,6 +9,8 @@ export type PaymentStatusId = 'not_billed' | 'unpaid' | 'checking' | 'paid';
 
 export type ItemStatus = 'matched' | 'pending';
 
+export type PartialStrategyId = 'split_pay_9' | 'wait_all_10' | 'allow_analog_10';
+
 export interface OrderItem {
   id: number;
   clientName: string;
@@ -65,7 +67,7 @@ export interface ActionBannerInfo {
 export interface AuditLogEntry {
   id: string;
   time: string;
-  source: 'ERP / 1С' | 'Снабжение' | 'Биллинг' | 'Логистика';
+  source: 'ERP / 1С' | 'Снабжение' | 'Биллинг' | 'Логистика' | 'Клиент';
   text: string;
 }
 
